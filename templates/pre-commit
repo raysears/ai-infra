@@ -3,16 +3,18 @@
 # Bought by 2026-08-07: a commit made on a local main rode, unreviewed, into a merged PR.
 # A git hook because git knows the branch. The Claude hook this replaces guessed it from the
 # command text, and about 90 of its 96 blocks were wrong (2026-12-15).
-# Install, from inside the repo (once per clone, every worktree shares it): see README.md.
+# Install, from inside the repo: see README.md. Once per clone, as worktrees share .git/hooks. With a
+# relative core.hooksPath they do not: commit the installed file there.
 
 branch=$(git branch --show-current)
 [ -n "$branch" ] || exit 0                                # detached HEAD, which includes a rebase
 git rev-parse -q --verify HEAD >/dev/null || exit 0       # first commit: nothing to branch from
 [ -n "$(git remote)" ] || exit 0                          # no remote, so no pull request either
 
-# Opt-out for a repo with no PR flow. Read from the index, so the file has to be in this commit
-# or an earlier one: the opt-out always shows in a diff, and the commit adding it goes through.
-git cat-file -e :.claude/allow-main 2>/dev/null && exit 0
+# Opt-out for a repo with no PR flow. Read from the tree being committed, so the file has to be in
+# this commit or an earlier one: the opt-out always shows in a diff, and the commit adding it goes
+# through. Not from the index, where `git add -N` lists a file that the commit leaves out.
+git ls-tree "$(git write-tree)" .claude/allow-main 2>/dev/null | grep -q ' blob ' && exit 0
 
 # origin/HEAD is set by clone, not by `git remote add`. Without it only main and master are known.
 default=$(git symbolic-ref -q refs/remotes/origin/HEAD)
@@ -22,6 +24,15 @@ case "$branch" in
 esac
 
 echo "pre-commit (ai-infra): refusing to commit on '$branch'." >&2
-echo "  Branch first, your changes come along: git switch -c <topic> origin/$branch" >&2
+# Mid-merge, `git switch` refuses and `git checkout -b` drops the merge parent. Moving HEAD keeps it.
+has() { git rev-parse -q --verify "$1" >/dev/null; }
+if has MERGE_HEAD || has CHERRY_PICK_HEAD || has REVERT_HEAD; then
+  fix="git branch <topic> && git symbolic-ref HEAD refs/heads/<topic>"
+elif has "refs/remotes/origin/$branch"; then
+  fix="git switch -c <topic> origin/$branch"
+else
+  fix="git switch -c <topic>"                             # nothing pushed yet
+fi
+echo "  Branch first, then commit again; your changes come along: $fix" >&2
 echo "  No PR flow in this repo? Commit a .claude/allow-main file." >&2
 exit 1

@@ -62,6 +62,8 @@ ok "subagent.sh"
 
 # 6. The git pre-commit hook, in real throwaway repos. No `|| ...` after the subshell: that would switch set -e off inside it.
 (
+  # An inherited GIT_DIR or global config would point these commands at a real repo or hooks folder.
+  unset $(git rev-parse --local-env-vars) XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR
   export HOME="$TMP" GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=s GIT_AUTHOR_EMAIL=s@x GIT_COMMITTER_NAME=s GIT_COMMITTER_EMAIL=s@x GIT_EDITOR=true
   HOOK="$PWD/templates/pre-commit"
   install_hook() { cp -n "$HOOK" "$(git rev-parse --git-path hooks)/pre-commit"; }
@@ -70,15 +72,18 @@ ok "subagent.sh"
   refused() { grep -q 'refusing to commit' "$TMP/err" || fail "$1: failed for another reason: $(cat "$TMP/err")"; }
   block() { if commit; then fail "pre-commit allowed: $1"; fi; refused "$1"; git checkout -q HEAD -- log; }
   edit() { echo "$1" >c; git add c; git commit -q -m "$1" 2>"$TMP/err"; }
+  follow() { eval "$(sed -n "s/<topic>/$1/g; s/.*Branch first.*: git/git/p" "$TMP/err")" >/dev/null 2>&1 || fail "the refusal suggests a command that fails: $(cat "$TMP/err")"; }
 
   git init -q --bare -b main "$TMP/origin.git"
   git init -q -b main "$TMP/repo"; cd "$TMP/repo"; install_hook
   git remote add origin "$TMP/origin.git"
   allow "the first commit, remote already added"
+  block "main with nothing pushed yet"; follow early; allow "the suggested branch, nothing pushed yet"; git switch -q main
   git remote remove origin; allow "main with no remote"
   git remote add origin "$TMP/origin.git"; git push -q origin main
   block "main with a remote"
-  git switch -q -c topic origin/main; allow "a topic branch"
+  follow topic; allow "a topic branch"
+  git switch -q -c main-fix origin/main; allow "a branch whose name starts with main"; git switch -q topic
   git worktree add -q -b wt "$TMP/wt" main; git worktree add -q "$TMP/wtmain" main
   cd "$TMP/wt"; allow "a topic branch in a worktree"
   cd "$TMP/wtmain"; block "main in a worktree while the main checkout is on a topic branch"
@@ -96,10 +101,13 @@ ok "subagent.sh"
   git checkout -q main; git merge -q --ff-only right
   if git merge other >/dev/null 2>&1; then fail "no merge conflict on main to test"; fi
   if edit x; then fail "pre-commit allowed concluding a merge on main"; fi; refused "merge on main"
-  git merge --abort
+  follow merge-topic; edit x || fail "pre-commit blocked the merge on the suggested branch"
+  git rev-parse -q --verify HEAD^2 >/dev/null || fail "the suggested branch lost the merge parent"
+  git checkout -q main
 
-  # Opt-out: untracked does not count, staged but left out of the commit does not count, committed does.
+  # Opt-out: untracked or `add -N` does not count, staged but left out of the commit does not count, committed does.
   mkdir .claude; touch .claude/allow-main; block "main with an untracked allow-main"
+  git add -N .claude/allow-main; block "main with an intent-to-add allow-main"
   git add .claude/allow-main; echo y >>log
   if git commit -q -m y log 2>"$TMP/err"; then fail "pre-commit allowed a commit that leaves allow-main out"; fi; refused "allow-main left out"
   git commit -q -m opt-out .claude/allow-main || fail "pre-commit blocked the commit that adds allow-main"

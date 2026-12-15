@@ -37,15 +37,15 @@ Prose moves one way only: into a guard, or out of the file.
 
 ## Committing to the default branch
 
-`templates/pre-commit` is a git hook that refuses a commit on the default branch, because a commit on a local `main` once rode unreviewed into a merged PR (2026-08-07). Installing the plugin does not install it. From inside a clone of the project, once (its worktrees share it):
+`templates/pre-commit` is a git hook that refuses a commit on the default branch, because a commit on a local `main` once rode unreviewed into a merged PR (2026-08-07). Installing the plugin does not install it. From inside a clone of the project, once:
 
 ```bash
 cp -nv <path to ai-infra>/templates/pre-commit "$(git rev-parse --git-path hooks)/pre-commit"
 ```
 
-`<path to ai-infra>` is your clone of this repo, or `~/.claude/plugins/marketplaces/raysears` if you installed from GitHub. It never overwrites: "not overwritten" means the repo already has a pre-commit hook, so either that one does the job or you add this check to it. To update an installed copy, delete it and run the command again.
+`<path to ai-infra>` is your clone of this repo, or `~/.claude/plugins/marketplaces/raysears` if you installed from GitHub. It never overwrites: "not overwritten" means the repo already has a pre-commit hook, so either that one does the job or you add this check to it. To update an installed copy, delete it and run the command again. Worktrees share the installed hook, unless `core.hooksPath` is a relative path: then commit the installed file, or they run without it.
 
-It allows a repo's first commit, any commit in a repo with no remote, and a detached HEAD. A repo with no PR flow opts out by committing a `.claude/allow-main` file, directly on `main` if you like. The file counts only once it is in the commit, so an opt-out always shows in a diff. Like any pre-commit hook it sees `git commit`, not a clean `git merge` or a cherry-pick.
+It allows a repo's first commit, any commit in a repo with no remote, and a detached HEAD. A repo with no PR flow opts out by committing a `.claude/allow-main` file, directly on `main` if you like. The file counts only once it is in the commit, so an opt-out always shows in a diff. Like any pre-commit hook it sees `git commit`, not a clean `git merge`, cherry-pick or revert. After a conflict, the `--continue` that finishes any of the three is a commit, and is refused on `main`.
 
 Optional, to put it into every repo you create or clone from now on (existing repos are untouched):
 
