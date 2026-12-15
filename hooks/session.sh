@@ -3,6 +3,4 @@
 cat >/dev/null                      # drain stdin JSON; unused here
 ROOT="${CLAUDE_PLUGIN_ROOT:?}"
 sed "s|{{PLUGIN_ROOT}}|$ROOT|g" "$ROOT/hooks/rules.md"
-TOP=$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel 2>/dev/null) || exit 0
-[ -e "$TOP/AGENTS.md" ] || echo "This is a git repo with no AGENTS.md. Tell the human once: \`/init\` detects the project and generates one; you cannot run it."
 exit 0

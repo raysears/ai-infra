@@ -19,8 +19,8 @@ Update with `claude plugin marketplace update raysears && claude plugin update a
 
 | | |
 |---|---|
-| **Rules everywhere** | `SessionStart` and `SubagentStart` hooks emit `hooks/rules.md` into every session and every subagent, plus the project's own surprises list, so the reviewer's traps arrive without anyone remembering to pass them. |
-| **Commit-on-main guard** | A `PreToolUse` hook denies `git commit` on the default branch. A settings deny cannot read branch state; a hook can. |
+| **Rules everywhere** | `SessionStart` and `SubagentStart` hooks emit `hooks/rules.md` into every session and every subagent. |
+| **Commit-on-main guard** | A git pre-commit hook, `templates/pre-commit`, installed per repo with [one command](#committing-to-the-default-branch). |
 | **`/init`** | Detects language, package manager, test/lint/build commands and CI, then writes `AGENTS.md` (plus a `CLAUDE.md` symlink), `.claude/settings.json`, `scripts/new_worktree.sh` and git excludes. Every command is run once before it is written. |
 | **`/lesson`** | The only writer of `AGENTS.md`'s *Things that surprise people* and *Guards*. |
 | **`/handover`, `/grill-me`** | Session continuity, and an interview that stress-tests a plan before you build it. |
@@ -37,9 +37,25 @@ Prose moves one way only: into a guard, or out of the file.
 
 ## Committing to the default branch
 
-The guard refuses `git commit` on the default branch, because a commit on a local `main` once rode unreviewed into a merged PR (2026-08-07). Branch first, or use `scripts/new_worktree.sh`.
+`templates/pre-commit` is a git hook that refuses a commit on the default branch, because a commit on a local `main` once rode unreviewed into a merged PR (2026-08-07). Installing the plugin does not install it. From inside a clone of the project, once (its worktrees share it):
 
-A repo with no PR flow opts out with a **committed** `.claude/allow-main`. Creating or staging it does nothing, which is deliberate: an opt-out should arrive through a diff somebody can see, not be granted by an agent in the same command it was blocked on. To bootstrap, commit the file on a branch and `git merge --ff-only`, since a fast-forward runs no `git commit`.
+```bash
+cp -nv <path to ai-infra>/templates/pre-commit "$(git rev-parse --git-path hooks)/pre-commit"
+```
+
+`<path to ai-infra>` is your clone of this repo, or `~/.claude/plugins/marketplaces/raysears` if you installed from GitHub. It never overwrites: "not overwritten" means the repo already has a pre-commit hook, so either that one does the job or you add this check to it. To update an installed copy, delete it and run the command again.
+
+It allows a repo's first commit, any commit in a repo with no remote, and a detached HEAD. A repo with no PR flow opts out by committing a `.claude/allow-main` file, directly on `main` if you like. The file counts only once it is in the commit, so an opt-out always shows in a diff. Like any pre-commit hook it sees `git commit`, not a clean `git merge` or a cherry-pick.
+
+Optional, to put it into every repo you create or clone from now on (existing repos are untouched):
+
+```bash
+mkdir -p ~/.git-template/hooks ~/.git-template/info
+cp -nv <path to ai-infra>/templates/pre-commit ~/.git-template/hooks/pre-commit
+git config --global init.templateDir '~/.git-template'
+```
+
+A global `core.hooksPath` would cover existing repos too, but it switches off every hook in their `.git/hooks`.
 
 None of this stops a determined agent, because every hook is a file an agent can edit. It makes accidents expensive and deliberate choices visible. For the remote half, `scripts/protect-branch.sh` applies a GitHub ruleset requiring a pull request into the default branch. Free on public repos, Pro on private, and it cannot tell you from your agent since both authenticate as the same account.
 

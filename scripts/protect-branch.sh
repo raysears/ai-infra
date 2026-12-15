@@ -35,7 +35,7 @@ if [ "$VISIBILITY" != "PUBLIC" ]; then
 
 This repo is $VISIBILITY. Branch protection rulesets require GitHub Pro or above on
 private repos; the Free plan covers public repos only. Either make the repo public,
-or rely on the local ai-infra commit guard plus review discipline.
+or rely on the local ai-infra pre-commit hook plus review discipline.
 EOF
   exit 1
 fi

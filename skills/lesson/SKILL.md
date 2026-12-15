@@ -32,7 +32,7 @@ Otherwise continue.
 Count bullets beginning `- **` between `## Things that surprise people` and the next `## `. Fewer than 7: go to Step 4. Otherwise (7, or more after a hand edit) take the LAST bullet, the oldest, since the section is newest-first, and choose its exit, cheapest first, until 6 remain. Show the human the choice with a recommendation:
 
 1. A deny pattern in `.claude/settings.json`.
-2. A PreToolUse hook: a `hooks` entry in `.claude/settings.json` plus `.claude/hooks/<name>.sh` modelled on the plugin's `hooks/guard-main.sh` (exit 0 plus a JSON deny on stdout blocks; any error exits 0 and the tool runs). Only when a deny cannot read the state it needs: a branch name, a file's contents.
+2. A PreToolUse hook: a `hooks` entry in `.claude/settings.json` plus `.claude/hooks/<name>.sh` (exit 0 plus a JSON deny on stdout blocks; any error exits 0 and the tool runs). Only when a deny cannot read the state it needs, such as a file's contents. A rule about commits belongs in a git hook, like the plugin's `templates/pre-commit`.
 3. A test that greps a file's own source, in the project's test language, three lines: read the file, `assert not re.search(pattern, src)`, the scar in the docstring.
 4. A structural doc test added to `tests/test_docs.py`.
 5. Delete. Only when a test already enforces it or the mechanism no longer exists in the code.

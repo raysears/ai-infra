@@ -1,0 +1,27 @@
+#!/bin/sh
+# ai-infra git hook: refuse a commit on the default branch of a repo that has a remote.
+# Bought by 2026-08-07: a commit made on a local main rode, unreviewed, into a merged PR.
+# A git hook because git knows the branch. The Claude hook this replaces guessed it from the
+# command text, and about 90 of its 96 blocks were wrong (2026-12-15).
+# Install, from inside the repo (once per clone, every worktree shares it): see README.md.
+
+branch=$(git branch --show-current)
+[ -n "$branch" ] || exit 0                                # detached HEAD, which includes a rebase
+git rev-parse -q --verify HEAD >/dev/null || exit 0       # first commit: nothing to branch from
+[ -n "$(git remote)" ] || exit 0                          # no remote, so no pull request either
+
+# Opt-out for a repo with no PR flow. Read from the index, so the file has to be in this commit
+# or an earlier one: the opt-out always shows in a diff, and the commit adding it goes through.
+git cat-file -e :.claude/allow-main 2>/dev/null && exit 0
+
+# origin/HEAD is set by clone, not by `git remote add`. Without it only main and master are known.
+default=$(git symbolic-ref -q refs/remotes/origin/HEAD)
+case "$branch" in
+  main|master|"${default#refs/remotes/origin/}") ;;
+  *) exit 0 ;;
+esac
+
+echo "pre-commit (ai-infra): refusing to commit on '$branch'." >&2
+echo "  Branch first, your changes come along: git switch -c <topic> origin/$branch" >&2
+echo "  No PR flow in this repo? Commit a .claude/allow-main file." >&2
+exit 1

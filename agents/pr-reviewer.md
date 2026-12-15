@@ -85,7 +85,7 @@ first, then sweep.
 
 ## Repo-specific traps to check every time
 
-The ai-infra SubagentStart hook puts this repo's **Things that surprise people** section from `AGENTS.md` into your context at spawn. Take every bullet in it as a trap to probe in this diff: for each, find the code path it names, and check whether the change touches it, assumes the opposite of it, or adds a new instance of it. The section is maintained by the human via /lesson and capped at 7; you never edit it. If it did not arrive, read `AGENTS.md` yourself; if the file or section is absent, say `no repo traps on file` under Checked and found clean and continue. A trap is still a lead, not evidence: verify it against the code that produces it.
+Read this repo's **Things that surprise people** section in `AGENTS.md`. Take every bullet in it as a trap to probe in this diff: for each, find the code path it names, and check whether the change touches it, assumes the opposite of it, or adds a new instance of it. The section is maintained by the human via /lesson and capped at 7; you never edit it. If the file or section is absent, say `no repo traps on file` under Checked and found clean and continue. A trap is still a lead, not evidence: verify it against the code that produces it.
 
 ## Working method
 
