@@ -1,5 +1,5 @@
 ## ai-infra rules — every session, every subagent. Each rule carries the incident that bought it, or the mechanism that makes it true.
-- Branch from `origin/<default-branch>` explicitly, never from whatever is checked out, and never commit on the default branch. Local main once carried someone else's unpushed commit into a merged PR (2026-08-07). A hook blocks commits on main; this line says why.
+- Branch from `origin/<default-branch>` explicitly, never from whatever is checked out, and never commit on the default branch. Local main once carried someone else's unpushed commit into a merged PR (2026-08-07).
 - `git status` and `git branch --show-current` before your first edit. Uncommitted changes you did not make belong to someone else: leave them alone and say so.
 - Stage named paths. `git add -A` swept a human's in-progress work into an agent's commit (2026-08-07); `-A`, `--all`, `.` and `-u` are denied in generated settings, this line says why. `git diff --cached --name-only` before every commit.
 - `git checkout <file>` and `git restore <file>` only on committed files; against uncommitted work they destroy it, and that has happened. Never rewrite pushed history; recover forward.

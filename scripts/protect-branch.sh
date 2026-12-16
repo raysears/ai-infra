@@ -8,7 +8,7 @@
 # What it buys, honestly: it stops a direct push to the default branch, including one you make
 # by accident. It does NOT distinguish you from an agent. Both authenticate as the same GitHub
 # account, so this is a guard against the wrong push, not an agent-specific control. The
-# ai-infra PreToolUse hook covers the local half; this covers the remote half.
+# ai-infra git pre-commit hook covers the local half; this covers the remote half.
 #
 # Free plan: rulesets work on PUBLIC repos. Private repos need Pro or above, and this script
 # says so rather than failing with a bare 403.
@@ -35,7 +35,7 @@ if [ "$VISIBILITY" != "PUBLIC" ]; then
 
 This repo is $VISIBILITY. Branch protection rulesets require GitHub Pro or above on
 private repos; the Free plan covers public repos only. Either make the repo public,
-or rely on the local ai-infra commit guard plus review discipline.
+or rely on the local ai-infra pre-commit hook plus review discipline.
 EOF
   exit 1
 fi

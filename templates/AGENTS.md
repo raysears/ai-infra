@@ -58,6 +58,6 @@ Every change is reviewed before merge: by a human, or by the `pr-reviewer` agent
 
 | Rule, and the incident that bought it | Guard |
 |---|---|
-| Universal git rules (2026-08-07) | ai-infra deny list in `.claude/settings.json` + commit hook; see the plugin's hooks/rules.md |
+| Universal git rules (2026-08-07) | ai-infra deny list in `.claude/settings.json`, plus the plugin's git pre-commit hook where it is installed; see the plugin's hooks/rules.md |
 | Every documented command runs (2026-08-26: two were broken for months) | /init ran each before writing it{{DOC_TEST_ROW}} |
 {{DESTRUCTIVE_ROWS}}

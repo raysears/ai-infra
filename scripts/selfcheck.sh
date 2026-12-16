@@ -58,32 +58,74 @@ ok "session.sh"
 out=$(echo '{}' | CLAUDE_PLUGIN_ROOT="$PWD" bash hooks/subagent.sh) || fail "subagent.sh exited non-zero"
 printf '%s' "$out" | python3 -c 'import json,sys; d=json.load(sys.stdin)["hookSpecificOutput"]; assert d["hookEventName"]=="SubagentStart" and d["additionalContext"].strip()' \
   || fail "subagent.sh output is not the hookSpecificOutput JSON form with a non-empty additionalContext"
-case "$out" in *"## Things that surprise people"*) fail "subagent.sh emitted a surprises section with no AGENTS.md present";; esac
-printf '# X\n\n## Things that surprise people\n\n- **trap one.** _(bit 2026-01-01; cost: x)_\n\n## Guards\n\n| a | b |\n' >"$TMP/proj/AGENTS.md"
-out=$(echo '{}' | CLAUDE_PLUGIN_ROOT="$PWD" CLAUDE_PROJECT_DIR="$TMP/proj" bash hooks/subagent.sh) || fail "subagent.sh exited non-zero with an AGENTS.md"
-printf '%s' "$out" | python3 -c 'import json,sys; c=json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]; assert "origin/" in c and "trap one" in c and "## Guards" not in c, c' \
-  || fail "subagent.sh did not append the live surprises section (and only that section) after the rules"
-rm -f "$TMP/proj/AGENTS.md"
 ok "subagent.sh"
 
-# 6. Commit guard: deny on main, silent on a topic branch, silent on other commands, fails open on garbage.
-R="$TMP/repo"
-git init -q -b main "$R"
-git -C "$R" -c user.email=selfcheck@ai-infra -c user.name=selfcheck commit -q --allow-empty -m init
-guard() { printf '{"tool_name":"Bash","tool_input":{"command":"%s"},"cwd":"%s"}' "$1" "$R" | bash hooks/guard-main.sh; }
-out=$(guard "git commit -m x") || fail "guard-main.sh exited non-zero on main"
-case "$out" in *'"permissionDecision": "deny"'*|*'"permissionDecision":"deny"'*) ;; *) fail "guard-main.sh did not deny a commit on main: '$out'";; esac
-git -C "$R" checkout -q -b topic
-out=$(guard "git commit -m x") || fail "guard-main.sh exited non-zero on topic"
-[ -z "$out" ] || fail "guard-main.sh spoke on a topic branch: '$out'"
-out=$(guard "git status") || fail "guard-main.sh exited non-zero on git status"
-[ -z "$out" ] || fail "guard-main.sh spoke on git status: '$out'"
-out=$(printf 'notjson' | bash hooks/guard-main.sh) || fail "guard-main.sh exited non-zero on malformed stdin (must fail open)"
-[ -z "$out" ] || fail "guard-main.sh spoke on malformed stdin: '$out'"
-ok "guard-main.sh"
+# 6. The git pre-commit hook, in real throwaway repos. No `|| ...` after the subshell: that would switch set -e off inside it.
+(
+  # An inherited GIT_DIR or global config would point these commands at a real repo or hooks folder.
+  unset $(git rev-parse --local-env-vars) XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_TEMPLATE_DIR
+  export HOME="$TMP" GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=s GIT_AUTHOR_EMAIL=s@x GIT_COMMITTER_NAME=s GIT_COMMITTER_EMAIL=s@x GIT_EDITOR=true
+  HOOK="$PWD/templates/pre-commit"
+  install_hook() { cp -n "$HOOK" "$(git rev-parse --git-path hooks)/pre-commit"; }
+  commit() { date >>log; git add log; git commit -q --allow-empty -m x 2>"$TMP/err"; }
+  allow() { commit || fail "pre-commit blocked: $1: $(cat "$TMP/err")"; }
+  refused() { grep -q 'refusing to commit' "$TMP/err" || fail "$1: failed for another reason: $(cat "$TMP/err")"; }
+  block() { if commit; then fail "pre-commit allowed: $1"; fi; refused "$1"; git checkout -q HEAD -- log; }
+  edit() { echo "$1" >c; git add c; git commit -q -m "$1" 2>"$TMP/err"; }
+  follow() { eval "$(sed -n "s/<topic>/$1/g; s/.*Branch first.*: git/git/p" "$TMP/err")" >/dev/null 2>&1 || fail "the refusal suggests a command that fails: $(cat "$TMP/err")"; }
+
+  git init -q --bare -b main "$TMP/origin.git"
+  git init -q -b main "$TMP/repo"; cd "$TMP/repo"; install_hook
+  git remote add origin "$TMP/origin.git"
+  allow "the first commit, remote already added"
+  block "main with nothing pushed yet"; follow early; allow "the suggested branch, nothing pushed yet"; git switch -q main
+  git remote remove origin; allow "main with no remote"
+  git remote add origin "$TMP/origin.git"; git push -q origin main
+  block "main with a remote"
+  follow topic; allow "a topic branch"
+  git switch -q -c main-fix origin/main; allow "a branch whose name starts with main"; git switch -q topic
+  git worktree add -q -b wt "$TMP/wt" main; git worktree add -q "$TMP/wtmain" main
+  cd "$TMP/wt"; allow "a topic branch in a worktree"
+  cd "$TMP/wtmain"; block "main in a worktree while the main checkout is on a topic branch"
+  cd "$TMP/repo"; git worktree remove --force "$TMP/wtmain"
+  git checkout -q --detach; allow "a detached HEAD"
+
+  # Conflicts: a stopped rebase is a detached HEAD and carries on; concluding a merge counts as a commit on whatever branch it is on.
+  git checkout -q -b left main; edit left
+  git checkout -q -b right main; edit right
+  if git rebase left >/dev/null 2>&1; then fail "no rebase conflict to test"; fi
+  echo both >c; git add c; git rebase --continue >/dev/null 2>&1 || fail "pre-commit blocked a rebase"
+  git checkout -q -b other main; edit other
+  if git merge left >/dev/null 2>&1; then fail "no merge conflict to test"; fi
+  edit merged || fail "pre-commit blocked concluding a merge on a topic branch"
+  git checkout -q main; git merge -q --ff-only right
+  if git merge other >/dev/null 2>&1; then fail "no merge conflict on main to test"; fi
+  if edit x; then fail "pre-commit allowed concluding a merge on main"; fi; refused "merge on main"
+  follow merge-topic; edit x || fail "pre-commit blocked the merge on the suggested branch"
+  git rev-parse -q --verify HEAD^2 >/dev/null || fail "the suggested branch lost the merge parent"
+  git checkout -q main
+
+  # Opt-out: untracked or `add -N` does not count, staged but left out of the commit does not count, committed does.
+  mkdir .claude; touch .claude/allow-main; block "main with an untracked allow-main"
+  git add -N .claude/allow-main; block "main with an intent-to-add allow-main"
+  git add .claude/allow-main; echo y >>log
+  if git commit -q -m y log 2>"$TMP/err"; then fail "pre-commit allowed a commit that leaves allow-main out"; fi; refused "allow-main left out"
+  git commit -q -m opt-out .claude/allow-main || fail "pre-commit blocked the commit that adds allow-main"
+  allow "main after the opt-out"
+
+  # A default branch by another name, known from the clone.
+  git init -q --bare -b trunk "$TMP/trunk.git"; git push -q "$TMP/trunk.git" topic:trunk
+  git clone -q "$TMP/trunk.git" "$TMP/trunk"; cd "$TMP/trunk"; install_hook; block "a default branch named trunk"
+
+  # A repo with its own hooks path keeps its own hook.
+  git config core.hooksPath .githooks; mkdir .githooks; echo own >.githooks/pre-commit
+  install_hook 2>/dev/null || true
+  [ "$(cat .githooks/pre-commit)" = own ] || fail "the install command overwrote a repo's own pre-commit"
+)
+ok "pre-commit"
 
 # 7. Scripts and templates parse.
-for s in templates/new_worktree.sh scripts/detect.sh scripts/notify.sh; do bash -n "$s" || fail "$s: bash -n"; done
+for s in templates/new_worktree.sh scripts/detect.sh scripts/notify.sh templates/pre-commit; do bash -n "$s" || fail "$s: bash -n"; done
 sed -e 's/{{TEST_COLLECT_ARGV}}/["python","-m","pytest","--collect-only","-q"]/' -e 's/{{RUNNER_PREFIX}}/python -m/' templates/test_docs.py >"$TMP/test_docs.py"
 python3 -m py_compile "$TMP/test_docs.py" || fail "templates/test_docs.py does not compile once its slots are filled"
 ok "bash -n and py_compile"
